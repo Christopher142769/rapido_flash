@@ -73,6 +73,7 @@ import RhQrPage from './pages/rh/RhQrPage';
 import RhPersonnelPage from './pages/rh/RhPersonnelPage';
 import RhPlanningPage from './pages/rh/RhPlanningPage';
 import RhRegistrePage from './pages/rh/RhRegistrePage';
+import RhTempsPage from './pages/rh/RhTempsPage';
 import ShopProductRoute from './pages/shop/ShopProductRoute';
 import ShopOrderConfirmation from './pages/shop/ShopOrderConfirmation';
 import MealShopPage from './pages/repas/MealShopPage';
@@ -277,6 +278,7 @@ function AppRoutes() {
             <Route path="personnel" element={<RhPersonnelPage />} />
             <Route path="planning" element={<RhPlanningPage />} />
             <Route path="registre" element={<RhRegistrePage />} />
+            <Route path="temps" element={<RhTempsPage />} />
             <Route path="photos" element={<RhPhotosPage />} />
             <Route path="livreurs" element={<RhLivreursPage />} />
           </Route>

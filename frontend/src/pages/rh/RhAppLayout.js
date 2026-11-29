@@ -11,6 +11,7 @@ import {
   FaTimes,
   FaUserCheck,
   FaUsers,
+  FaUserClock,
 } from 'react-icons/fa';
 import AuthContext from '../../context/AuthContext';
 import './rh-app.css';
@@ -21,6 +22,7 @@ const NAV = [
   { to: '/rh/personnel', label: 'Personnel', Icon: FaUsers },
   { to: '/rh/planning', label: 'Planning', Icon: FaCalendarAlt },
   { to: '/rh/registre', label: 'Registre', Icon: FaClipboardList },
+  { to: '/rh/temps', label: 'Temps de travail', Icon: FaUserClock },
   { to: '/rh/livreurs', label: 'Livreurs', Icon: FaMotorcycle },
   { to: '/rh/photos', label: 'Photos', Icon: FaImages },
 ];

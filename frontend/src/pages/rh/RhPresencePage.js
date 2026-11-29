@@ -6,6 +6,7 @@ import {
   FaImages,
   FaQrcode,
   FaUsers,
+  FaUserClock,
 } from 'react-icons/fa';
 
 const LINKS = [
@@ -13,6 +14,7 @@ const LINKS = [
   { to: '/rh/personnel', title: 'Personnel', desc: 'Registre des employés', Icon: FaUsers },
   { to: '/rh/planning', title: 'Planning', desc: 'Plages et jours de repos', Icon: FaCalendarAlt },
   { to: '/rh/registre', title: 'Registre', desc: 'Pointages et exports', Icon: FaClipboardList },
+  { to: '/rh/temps', title: 'Temps de travail', desc: 'Heures, retards et départs par semaine', Icon: FaUserClock },
   { to: '/rh/photos', title: 'Photos', desc: 'Selfies et export ZIP', Icon: FaImages },
 ];
 

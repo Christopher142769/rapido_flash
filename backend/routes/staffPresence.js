@@ -46,6 +46,8 @@ const {
   serializeSchedule,
 } = require('../utils/staffPresencePlanning');
 
+const { buildTimesheet } = require('../utils/staffPresenceTimesheet');
+
 const router = express.Router();
 
 const VALID_KINDS = new Set(['arrival', 'exit']);
@@ -623,6 +625,54 @@ router.get('/records', auth, isStaffPresence, async (req, res) => {
     }
 
     res.json(records);
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+/**
+ * Admin : feuille de temps hebdomadaire (heures, retards, départs anticipés)
+ * depuis le premier scan, ou sur la période demandée.
+ */
+router.get('/timesheet', auth, isStaffPresence, async (req, res) => {
+  try {
+    const filter = {};
+    const siteId = String(req.query.site || req.query.siteId || '').trim().toLowerCase();
+    if (siteId && isValidSiteId(siteId)) filter.siteId = siteId;
+    const employeeId = String(req.query.employeeId || '').trim();
+    if (employeeId && /^[a-f0-9]{24}$/i.test(employeeId)) filter.employeeId = employeeId;
+    const dateFrom = String(req.query.dateFrom || '').trim();
+    const dateTo = String(req.query.dateTo || '').trim();
+    const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+    if (dateRe.test(dateFrom) || dateRe.test(dateTo)) {
+      filter.dateKey = {};
+      if (dateRe.test(dateFrom)) filter.dateKey.$gte = dateFrom;
+      if (dateRe.test(dateTo)) filter.dateKey.$lte = dateTo;
+    }
+
+    const records = await StaffPresenceRecord.find(filter)
+      .select('firstName lastName normalizedName employeeId siteId shift shiftWindowKey kind dateKey checkedAt')
+      .sort({ checkedAt: 1, _id: 1 })
+      .lean();
+
+    const siteIds = [...new Set(records.map((r) => r.siteId))];
+    const [schedules, employees] = await Promise.all([
+      StaffWeeklySchedule.find({ siteId: { $in: siteIds } }).lean(),
+      StaffEmployee.find({ siteId: { $in: siteIds } }).lean(),
+    ]);
+
+    const sheet = buildTimesheet(records, {
+      schedulesBySite: new Map(schedules.map((s) => [s.siteId, s])),
+      employeesById: new Map(employees.map((e) => [String(e._id), e])),
+    });
+    res.json({
+      ...sheet,
+      siteId: filter.siteId || null,
+      siteLabel: filter.siteId ? siteLabel(filter.siteId) : 'Tous les sites',
+      dateFrom: dateRe.test(dateFrom) ? dateFrom : null,
+      dateTo: dateRe.test(dateTo) ? dateTo : null,
+      generatedAt: new Date(),
+    });
   } catch (e) {
     res.status(500).json({ message: e.message });
   }
