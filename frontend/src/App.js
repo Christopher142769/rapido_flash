@@ -285,7 +285,10 @@ function AppRoutes() {
         </Route>
 
         {/* Home public : découverte sans connexion */}
-        <Route path="/home" element={<Home />} />
+        {/* Accueil = page Repas : un seul composant, toute modification vaut pour les deux. */}
+        <Route path="/home" element={<MealShopPage />} />
+        {/* Ancien accueil (toutes les boutiques), gardé accessible. */}
+        <Route path="/ancien-accueil" element={<Home />} />
         <Route path="/livraison-rapide-cotonou" element={<SeoLandingPage />} />
         <Route path="/service-livraison-cotonou" element={<SeoLandingPage />} />
         <Route path="/livraison-domicile-cotonou" element={<SeoLandingPage />} />

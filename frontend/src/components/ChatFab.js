@@ -17,7 +17,7 @@ const ChatFab = () => {
   const { open, setOpen, openSupport } = useSupportWidget();
 
   if (!user || user.role !== 'client') return null;
-  if (loc.pathname !== '/home') return null;
+  if (loc.pathname !== '/ancien-accueil') return null;
   return (
     <button
       type="button"

@@ -165,8 +165,6 @@ export function useRepasRefonteMotion({
     const onScroll = () => {
       const y = window.scrollY;
       if (!prefersReduce()) {
-        const st = root.querySelector('.hb-stage');
-        if (st && window.innerWidth > 900) st.style.translate = `0 ${y * 0.18}px`;
         parEls().forEach((el) => {
           const r = el.getBoundingClientRect();
           const c = r.top + r.height / 2 - window.innerHeight / 2;
@@ -379,7 +377,7 @@ export function useRepasRefonteMotion({
     );
     addFromTo(
       tl,
-      q('.hb-sub, .hb-price, .hb-cta'),
+      q('.hb-sub, .hb-price, .hb-cta, .hb-note'),
       { y: 22, opacity: 0 },
       { y: 0, opacity: 1, duration: 0.7, stagger: 0.08 },
       0.55

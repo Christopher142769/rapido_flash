@@ -439,7 +439,7 @@ const RestaurantDetail = () => {
           onLocationClick={() => setShowLocationEditor(true)}
           searchTerm={navbarSearch}
           onSearchChange={(e) => setNavbarSearch(e.target.value)}
-          onSearchSubmit={(q) => navigate(`/home?q=${encodeURIComponent(q || '')}`)}
+          onSearchSubmit={(q) => navigate(`/ancien-accueil?q=${encodeURIComponent(q || '')}`)}
           sectionLinks={[]}
         />
         <FreeDeliveryBanner message={t('home', 'freeDeliveryCotonou')} dismissLabel={t('home', 'hideBannerToday')} />
@@ -507,7 +507,7 @@ const RestaurantDetail = () => {
         onLocationClick={() => setShowLocationEditor(true)}
         searchTerm={navbarSearch}
         onSearchChange={(e) => setNavbarSearch(e.target.value)}
-        onSearchSubmit={(q) => navigate(`/home?q=${encodeURIComponent(q || '')}`)}
+        onSearchSubmit={(q) => navigate(`/ancien-accueil?q=${encodeURIComponent(q || '')}`)}
         sectionLinks={[{ id: 'section-store-products', labelKey: 'sectionProducts' }]}
         onScrollToSection={(sectionId) => {
           document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });

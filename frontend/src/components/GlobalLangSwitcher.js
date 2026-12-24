@@ -14,7 +14,7 @@ export default function GlobalLangSwitcher() {
   }
 
   const hasTopNavbarLang = [
-    '/home',
+    '/ancien-accueil',
     '/cart',
     '/checkout',
     '/orders',

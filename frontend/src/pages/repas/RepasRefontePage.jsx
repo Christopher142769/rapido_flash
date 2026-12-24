@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import RepasRefonteIcons, { Ico } from './RepasRefonteIcons';
@@ -9,7 +9,9 @@ import {
   HERO_SCRIPTS,
   fmtXof,
   cutSrc,
+  heroName,
 } from './repasRefonteConstants';
+import LanguageContext from '../../context/LanguageContext';
 import { adaptProducts, buildHeroSlides, freshShopSlides, mealCardImage } from './repasRefonteAdapter';
 import { mealProductPath } from '../../utils/mealPaths';
 import {
@@ -22,31 +24,14 @@ import {
 } from '../../utils/mealCart';
 import RepasDeliveryHours, { RepasDeliveryStrip } from './RepasDeliveryHours';
 import { mealDeliveryFeeForCity, mealShopContact } from '../../utils/mealShopSettings';
-import { getMealRealDeadline } from '../../utils/mealShopUrgency';
 import { loadMealCity, saveMealCity } from '../../utils/mealDeliveryEta';
 import MealCheckoutModal from '../../components/shop/MealCheckoutModal';
 import { trackProductClick } from '../../utils/analyticsBeacon';
-import ShopCountdown from '../../components/shop/ShopCountdown';
+import RepasPromoPopup from './RepasPromoPopup';
 import { useRepasRefonteMotion, bounceCartBadges, animateGridCards } from './useRepasRefonteMotion';
 import './RepasRefonte.css';
 
-const ING_SPOTS = [
-  [
-    [6, 6, 64, false],
-    [-2, 60, 54, false],
-    [88, 70, 46, true],
-    [30, 88, 40, true],
-    [86, 8, 36, true],
-  ],
-  [
-    [78, 4, 64, false],
-    [88, 62, 54, false],
-    [-4, 70, 46, true],
-    [62, 86, 40, true],
-    [4, 8, 36, true],
-  ],
-];
-const ING_KINDS = ['tomato', 'chili', 'leaf', 'lemon', 'onion'];
+const PROMO_VUE = 'rapido_promo_vue';
 
 const LOGO = `${REFONTE_IMG}logo-rapido.png`;
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
@@ -86,6 +71,8 @@ export default function RepasRefontePage({
   const freshSlides = useMemo(() => freshShopSlides(freshRaw), [freshRaw]);
   const catalogue = useMemo(() => [...items, ...freshSlides], [items, freshSlides]);
 
+  const { language } = useContext(LanguageContext);
+  const homeLabel = language === 'en' ? 'Home' : 'Accueil';
   const [activeCat, setActiveCat] = useState('all');
   const [query, setQuery] = useState('');
   const [sizeSel, setSizeSel] = useState({});
@@ -114,8 +101,7 @@ export default function RepasRefontePage({
   const location = useLocation();
   const navigate = useNavigate();
   const [cartCount, setCartCount] = useState(() => mealCartCount());
-  const [countdown, setCountdown] = useState({ d: 0, h: 0, m: 0, s: 0 });
-  const [urgencyClock, setUrgencyClock] = useState(() => Date.now());
+  const [promoOpen, setPromoOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [heroPaused, setHeroPaused] = useState(false);
   /** Après une interaction (flèche, vignette, toucher), la bannière ne défile plus toute seule. */
@@ -123,6 +109,7 @@ export default function RepasRefontePage({
   const rootRef = useRef(null);
   const topRef = useRef(null);
   const pausedRef = useRef(false);
+  const railRef = useRef(null);
   const heroIdxRef = useRef(0);
 
   const mealSlides = useMemo(
@@ -151,7 +138,7 @@ export default function RepasRefontePage({
     };
   }, []);
 
-  pausedRef.current = heroPaused || heroStopped;
+  pausedRef.current = heroPaused || heroStopped || promoOpen;
   heroIdxRef.current = heroIdx;
 
   const goHero = useCallback(
@@ -179,11 +166,6 @@ export default function RepasRefontePage({
   });
 
   const { digits: waDigits, display: phoneDisplay } = mealShopContact(settings);
-  /** Une seule échéance, réelle : fin de promo fixe du back-office (sinon aucun compte à rebours). */
-  const realDeadline = useMemo(
-    () => getMealRealDeadline(settings, apiProducts, new Date(urgencyClock)),
-    [settings, apiProducts, urgencyClock]
-  );
   /** Limite de commandes réelle (back-office) — jamais un objectif fictif. */
   const orderLimitMax = settings?.dailyOrderLimit?.enabled
     ? Math.max(0, Math.round(Number(settings?.dailyOrderLimit?.maxOrders) || 0))
@@ -250,34 +232,37 @@ export default function RepasRefontePage({
     const q = new URLSearchParams(location.search);
     if (!q.has('panier')) return;
     setDrawerOpen(true);
-    navigate('/repas', { replace: true });
-  }, [location.search, navigate]);
+    navigate(location.pathname, { replace: true });
+  }, [location.pathname, location.search, navigate]);
+
+  /** Promo en fenêtre : une seule fois par visite, jamais par-dessus le panier ou une commande. */
+  const promoCount = promoItems.length;
+  const promoBlocked = drawerOpen || checkoutOpen || !!settings?.isShopClosed;
+  useEffect(() => {
+    if (!promoCount || promoBlocked) return undefined;
+    try {
+      if (sessionStorage.getItem(PROMO_VUE)) return undefined;
+    } catch {
+      return undefined;
+    }
+    const id = setTimeout(() => {
+      if (document.querySelector('[aria-modal="true"]')) return;
+      sessionStorage.setItem(PROMO_VUE, '1');
+      setPromoOpen(true);
+    }, 1600);
+    return () => clearTimeout(id);
+  }, [promoCount, promoBlocked]);
+
+  /** Le plat affiché reste visible dans la rangée du bas (ordinateur). */
+  useEffect(() => {
+    const rail = railRef.current;
+    const el = rail?.children[heroIdx];
+    if (!el || !rail.clientWidth) return;
+    rail.scrollTo({ left: el.offsetLeft - (rail.clientWidth - el.offsetWidth) / 2, behavior: 'smooth' });
+  }, [heroIdx, slideList.length]);
 
   useEffect(() => {
-    if (!realDeadline) return undefined;
-    const end = new Date(realDeadline);
-    const tick = () => {
-      let s = Math.max(0, Math.floor((end - new Date()) / 1000));
-      const d = Math.floor(s / 86400);
-      s -= d * 86400;
-      const h = Math.floor(s / 3600);
-      s -= h * 3600;
-      const m = Math.floor(s / 60);
-      s -= m * 60;
-      setCountdown({ d, h, m, s });
-    };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [realDeadline]);
-
-  useEffect(() => {
-    const id = setInterval(() => setUrgencyClock(Date.now()), 30000);
-    return () => clearInterval(id);
-  }, []);
-
-  useEffect(() => {
-    if (slideList.length < 2 || heroPaused || heroStopped) return undefined;
+    if (slideList.length < 2 || heroPaused || heroStopped || promoOpen) return undefined;
     const reduce =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -287,7 +272,7 @@ export default function RepasRefontePage({
       setMIdx((i) => (i + 1) % slideList.length);
     }, 6500);
     return () => clearInterval(id);
-  }, [slideList.length, heroPaused, heroStopped, heroIdx, goHero]);
+  }, [slideList.length, heroPaused, heroStopped, promoOpen, heroIdx, goHero]);
 
   useEffect(() => {
     let ticking = false;
@@ -412,7 +397,6 @@ export default function RepasRefontePage({
     const leaving = i === leavingIdx;
     const alt = i % 2 === 1;
     const si = sizeSel[p.id] || 0;
-    const spots = ING_SPOTS[alt ? 1 : 0];
     return (
       <article
         key={p.id}
@@ -421,10 +405,9 @@ export default function RepasRefontePage({
         aria-label={p.name}
       >
         <span className="hb-stripes s1" />
-        <span className="hb-stripes s2" />
         <div className="hb-copy">
           <p className="hb-script">{p.script || HERO_SCRIPTS[p.id] || 'Fait maison'}</p>
-          <h2 className="hb-title">{twoToneTitle(p.name)}</h2>
+          <h2 className="hb-title notranslate">{twoToneTitle(heroName(p.name, language))}</h2>
           <p className="hb-sub">{p.desc}</p>
           <div className="hb-price">
             <span className="lbl">{p.shopPath ? 'Le kilo' : p.sizes ? 'Dès' : p.compareAt ? 'Prix promo' : 'Prix'}</span>
@@ -433,7 +416,6 @@ export default function RepasRefontePage({
               {p.shopPath ? <small className="hb-per"> / kg</small> : null}
             </strong>
             {compareAtFor(p, si) ? <s>{fmtXof(compareAtFor(p, si))} F</s> : null}
-            {discountLabel(p) ? <em className="hb-save">{discountLabel(p)}</em> : null}
           </div>
           <div className="hb-cta">
             {p.shopPath ? (
@@ -455,6 +437,7 @@ export default function RepasRefontePage({
               Voir le menu
             </button>
           </div>
+          <p className="hb-note">Paiement à la livraison, en espèces ou Mobile Money</p>
         </div>
         <div className="hb-visual">
           <div className="hb-par" style={{ '--d': -14 }}>
@@ -469,15 +452,6 @@ export default function RepasRefontePage({
           </div>
           <div className="hb-par" style={{ '--d': 22 }}>
             <img className={`hb-dish${HERO_LARGE.has(p.id) || p.shopPath ? ' is-lg' : ''}${p.shopPath ? ' is-fresh' : ''}`} src={p.cutImg} alt={p.name} />
-          </div>
-          <div className="hb-par" style={{ '--d': 40 }}>
-            {spots.map(([x, y, w, far], k) => (
-              <span
-                key={k}
-                className={`hb-ing hb-ing--${ING_KINDS[k % ING_KINDS.length]}${far ? ' far' : ''}`}
-                style={{ '--x': `${x}%`, '--y': `${y}%`, '--w': `${w}px` }}
-              />
-            ))}
           </div>
           <div className="hb-par" style={{ '--d': 16 }}>
             {discountLabel(p) ? (
@@ -573,69 +547,21 @@ export default function RepasRefontePage({
 
       <div className="rf-top" ref={topRef}>
       <RepasDeliveryStrip settings={settings} onOrder={() => go('menu')} />
-      {promoItems.length || realDeadline || showQuota ? (
-        <div className="rf-urgency" role="region" aria-label="Offre en cours">
-          <div className="rf-urgency-inner">
-            <div className="rf-urgency-copy">
-              {bestDiscount ? (
-                <span className="rf-urgency-pill">
-                  <Ico id="i-flame" /> Jusqu&apos;à −{bestDiscount} %
-                </span>
-              ) : null}
-              <p className="rf-urgency-label">
-                {promoItems.length
-                  ? `${promoItems.length} plat${promoItems.length > 1 ? 's' : ''} en promo : ${promoItems
-                      .slice(0, 2)
-                      .map((p) => p.name)
-                      .join(', ')}${promoItems.length > 2 ? '…' : ''}`
-                  : 'Offre en cours sur le menu'}
-              </p>
-              <p className="rf-urgency-sub">Cotonou &amp; Calavi · Paiement à la livraison</p>
-            </div>
-            {realDeadline ? (
-              <div className="rf-urgency-timer">
-                <span className="rf-urgency-timer-lbl">Fin de l&apos;offre</span>
-                <ShopCountdown
-                  endsAt={realDeadline}
-                  variant="urgent"
-                  autoRestart={false}
-                  onComplete={() => setUrgencyClock(Date.now())}
-                />
-              </div>
-            ) : null}
-            {showQuota ? (
-              <div className="rf-urgency-quota">
-                <p className="rf-urgency-quota-text">
-                  {ordersRemaining > 0 ? (
-                    <>
-                      Plus que <strong>{ordersRemaining}</strong> commande{ordersRemaining > 1 ? 's' : ''}{' '}
-                      possible{ordersRemaining > 1 ? 's' : ''} aujourd&apos;hui
-                    </>
-                  ) : (
-                    <>Commandes complètes pour aujourd&apos;hui</>
-                  )}
-                </p>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
       <header className={`head${headStuck ? ' is-stuck' : ''}${menuOpen ? ' menu-open' : ''}`} id="head">
         <div className="wrap">
-          <Link to="/repas" className="logo" aria-label="Rapido Repas">
+          <Link to={location.pathname} className="logo" aria-label="Rapido Repas">
             <img src={LOGO} alt="Rapido Repas" width={451} height={480} />
             <span className="logo-tag">Livré chaud chez vous</span>
           </Link>
           <nav className="nav" aria-label="Navigation principale">
             <button type="button" className="is-current" onClick={() => { window.scrollTo({ top: 0, behavior: 'smooth' }); setMenuOpen(false); }}>
-              Accueil
+              <span className="notranslate">{homeLabel}</span>
             </button>
             <button type="button" onClick={() => { go('menu'); setMenuOpen(false); }}>
               Menu
             </button>
             {dealProduct ? (
-              <button type="button" onClick={() => { go('deal'); setMenuOpen(false); }}>
+              <button type="button" onClick={() => { setPromoOpen(true); setMenuOpen(false); }}>
                 Promos
               </button>
             ) : null}
@@ -648,7 +574,7 @@ export default function RepasRefontePage({
               <span>Commander</span>
               <i>
                 <Ico id="i-bag" />
-                <em>{cartCount}</em>
+                <em className="notranslate">{cartCount}</em>
               </i>
             </button>
             {waDigits ? (
@@ -744,9 +670,9 @@ export default function RepasRefontePage({
           >
             <img className="m-brush" src={`${REFONTE_IMG}brush-band.png`} alt="" />
             <span className="m-stripes" aria-hidden="true" />
-            <div className="m-hero-copy">
+            <div className="m-hero-copy" key={mCurrent.id}>
               <p className="m-script">{mCurrent.script || HERO_SCRIPTS[mCurrent.id] || 'Fait maison'}</p>
-              <h2>{twoToneTitle(mCurrent.name)}</h2>
+              <h2 className="notranslate">{twoToneTitle(heroName(mCurrent.name, language))}</h2>
               <p className="m-price">
                 <b>
                   {fmtXof(mCurrent.unit)} F{mCurrent.shopPath ? <small> / kg</small> : null}
@@ -770,7 +696,7 @@ export default function RepasRefontePage({
               )}
             </div>
             <div className={`m-hero-img${HERO_LARGE.has(mCurrent.id) || mCurrent.shopPath ? ' is-lg' : ''}${mCurrent.shopPath ? ' is-fresh' : ''}`}>
-              <img src={mCurrent.cutImg} alt={mCurrent.name} />
+              <img src={mCurrent.cutImg.replace('shawarma-cut', 'shawarma-2-cut')} alt={mCurrent.name} />
             </div>
             <div className="m-bubble">
               {discountLabel(mCurrent) ? (
@@ -870,50 +796,8 @@ export default function RepasRefontePage({
         <div className="hb-stage">{slideList.map((p, i) => renderHeroSlide(p, i))}</div>
         <div className="hb-bar">
           <div className="wrap">
-            <div className="hb-trust">
-              <div>
-                <i>
-                  <Ico id="i-truck" />
-                </i>
-                <span>
-                  <b>Livraison rapide</b>
-                  <small>Cotonou &amp; Calavi</small>
-                </span>
-              </div>
-              <div>
-                <i>
-                  <Ico id="i-fish" />
-                </i>
-                <span>
-                  <b>Poisson frais</b>
-                  <small>Cuisiné le jour même</small>
-                </span>
-              </div>
-              <div>
-                <i>
-                  <Ico id="i-cash" />
-                </i>
-                <span>
-                  <b>Paiement à la livraison</b>
-                  <small>Espèces ou Mobile Money</small>
-                </span>
-              </div>
-            </div>
             <div className="hb-nav">
-              <div className="hb-thumbs" role="tablist">
-                {slideList.map((p, i) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`hb-thumb${i === heroIdx ? ' on' : ''}`}
-                    aria-label={p.name}
-                    onClick={() => goHero(i)}
-                  >
-                    <img src={p.cutImg} alt="" />
-                  </button>
-                ))}
-              </div>
-              <div className="hb-count">
+              <div className="hb-count notranslate">
                 <span>
                   <b>{pad2(heroIdx + 1)}</b> / {pad2(slideList.length)}
                 </span>
@@ -929,6 +813,25 @@ export default function RepasRefontePage({
                   <Ico id="i-right" />
                 </button>
               </div>
+            </div>
+            <div className="hb-rail" ref={railRef}>
+              {slideList.map((p, i) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={i === heroIdx ? 'on' : ''}
+                  aria-current={i === heroIdx}
+                  onClick={() => goHero(i)}
+                >
+                  <img src={p.cutImg} alt="" />
+                  <span>
+                    <b>{p.name}</b>
+                    <small>
+                      {fmtXof(p.unit)} F{p.shopPath ? ' / kg' : ''}
+                    </small>
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
         </div>
@@ -1073,34 +976,13 @@ export default function RepasRefontePage({
                 {dealProduct.name} <em>en promo</em>
               </h2>
               <p className="sub">{dealProduct.desc}</p>
-              {realDeadline ? (
-              <div className="count" aria-label="Fin de l'offre">
-                <div>
-                  <strong>{pad2(countdown.d)}</strong>
-                  <span>Jours</span>
-                </div>
-                <div>
-                  <strong>{pad2(countdown.h)}</strong>
-                  <span>Heures</span>
-                </div>
-                <div>
-                  <strong>{pad2(countdown.m)}</strong>
-                  <span>Min</span>
-                </div>
-                <div>
-                  <strong>{pad2(countdown.s)}</strong>
-                  <span>Sec</span>
-                </div>
-              </div>
-              ) : null}
               <button type="button" className="btn-yellow" onClick={(e) => handleAdd(dealProduct, 0, e)}>
-                Je commande <Ico id="i-arrow" />
+                Commander <Ico id="i-arrow" />
               </button>
             </div>
             <div className="deal-visual reveal">
               <img src={dealProduct.cutImg} alt={dealProduct.name} data-par="-0.06" />
               <span className="deal-tag">
-                <small>Prix promo</small>
                 <strong>{fmtXof(dealProduct.unit)} F</strong>
                 <small>au lieu de {fmtXof(compareAtFor(dealProduct))} F</small>
               </span>
@@ -1142,53 +1024,106 @@ export default function RepasRefontePage({
         </div>
       </section>
 
-      <RepasDeliveryHours settings={settings} />
+      <RepasDeliveryHours settings={settings} onOrder={() => go('menu')} />
 
       <footer className="foot" id="contact">
-        <div className="wrap">
+        <div className="wrap foot-top">
+          <img src={LOGO} alt="Rapido Repas" width={451} height={480} loading="lazy" />
+          <p className="foot-call">
+            Une envie de poisson&nbsp;? <span>On vous livre chaud.</span>
+          </p>
+          <div className="foot-cta">
+            <button type="button" className="foot-btn" onClick={() => go('menu')}>
+              Commander
+            </button>
+            {waDigits ? (
+              <a className="foot-btn is-line" href={waContactHref} target="_blank" rel="noopener noreferrer">
+                <Ico id="i-wa" /> WhatsApp
+              </a>
+            ) : null}
+          </div>
+        </div>
+        <div className="wrap foot-cols">
           <div>
-            <img src={LOGO} alt="Rapido Repas" width={451} height={480} loading="lazy" />
-            <p style={{ marginTop: 14, maxWidth: '36ch' }}>
-              Rapido Repas livre chauds les plats de poisson cuisinés par King Fish à Cotonou et
-              Calavi. Commande en ligne, paiement à la livraison.
-            </p>
+            <h3>Le menu</h3>
+            <ul className="foot-menu">
+              {REFONTE_CATS.map((c) => (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveCat(c.id);
+                      go('menu');
+                    }}
+                  >
+                    {c.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
           <div>
-            <h4>Commander</h4>
+            <h3>Livraison</h3>
             <ul>
-              <li>WhatsApp : {phoneDisplay}</li>
+              <li>Tous les jours, de 9 h à minuit</li>
+              <li>Cotonou : {fmtXof(mealDeliveryFeeForCity(settings, 'Cotonou'))} F</li>
+              <li>Abomey-Calavi : {fmtXof(mealDeliveryFeeForCity(settings, 'Calavi'))} F</li>
+              <li>Paiement à la livraison</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Contact</h3>
+            <ul>
+              <li className="notranslate">{phoneDisplay}</li>
               <li>
-                <button type="button" className="link-u" onClick={() => setDrawerOpen(true)}>
-                  Panier &amp; commande
+                <button type="button" onClick={() => setDrawerOpen(true)}>
+                  Mon panier
                 </button>
+              </li>
+              <li>
+                <Link to="/mentions-legales">Mentions légales</Link>
+              </li>
+              <li>
+                <a href="/privacy.html">Politique de confidentialité</a>
               </li>
             </ul>
           </div>
-          <div>
-            <h4>Zones</h4>
-            <ul>
-              <li>Cotonou</li>
-              <li>Abomey-Calavi</li>
-            </ul>
-          </div>
         </div>
-        <div className="foot-bottom">
-          <div className="wrap">
-            <span>
-              © Rapido Repas · <Link to="/mentions-legales">Mentions légales</Link> ·{' '}
-              <a href="/privacy.html">Politique de confidentialité</a>
-            </span>
-            <span>Plats cuisinés par King Fish</span>
-          </div>
+        <div className="wrap foot-end">
+          <span>© Rapido Repas</span>
+          <span>Plats cuisinés par King Fish</span>
         </div>
       </footer>
+
+      <RepasPromoPopup
+        open={promoOpen}
+        items={promoItems}
+        discount={bestDiscount}
+        note={
+          showQuota
+            ? ordersRemaining > 0
+              ? `Plus que ${ordersRemaining} commande${ordersRemaining > 1 ? 's' : ''} possible${ordersRemaining > 1 ? 's' : ''} aujourd’hui`
+              : 'Commandes complètes pour aujourd’hui'
+            : ''
+        }
+        onClose={() => setPromoOpen(false)}
+        onOrder={(p, e) => {
+          setPromoOpen(false);
+          handleAdd(p, 0, e);
+        }}
+        onSeeMenu={() => {
+          setPromoOpen(false);
+          setActiveCat('all');
+          setTimeout(() => go('menu'), 60);
+        }}
+      />
 
       <nav className="mnav" aria-label="Navigation mobile">
         <button type="button" className="on" onClick={() => go('mApp')}>
           <span className="tab-ico">
             <Ico id="i-home" />
           </span>
-          Accueil
+          <span className="notranslate">{homeLabel}</span>
         </button>
         <button type="button" onClick={() => go('menu')}>
           <span className="tab-ico">
@@ -1200,9 +1135,9 @@ export default function RepasRefontePage({
           <span className="tab-ico">
             <Ico id="i-bag" />
           </span>
-          <em>{cartCount}</em>
+          <em className="notranslate">{cartCount}</em>
         </button>
-        <button type="button" onClick={() => go(dealProduct ? 'deal' : 'menu')}>
+        <button type="button" onClick={() => (promoItems.length ? setPromoOpen(true) : go('menu'))}>
           <span className="tab-ico">
             <Ico id="i-tag" />
           </span>

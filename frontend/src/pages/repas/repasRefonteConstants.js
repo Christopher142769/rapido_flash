@@ -120,8 +120,8 @@ export function masculineSizeLabel(label) {
 
 export const REFONTE_SLUG_ASSETS = {
   'tilapia-braise': { img: 'tilapia-braise', cut: 'tilapia-braise' },
-  shawarma: { img: 'shawarma-2', cut: 'shawarma-2' },
-  chawarma: { img: 'shawarma-2', cut: 'shawarma-2' },
+  shawarma: { img: 'shawarma-2', cut: 'shawarma' },
+  chawarma: { img: 'shawarma-2', cut: 'shawarma' },
   'brochette-de-poisson': { img: 'brochette-photo.webp', cut: null },
   brochette: { img: 'brochette-photo.webp', cut: null },
   'poisson-pane': { img: 'poisson-pane', cut: 'poisson-pane' },
@@ -238,4 +238,35 @@ export function refonteGalleryUrls(slug) {
   const extras = REFONTE_GALLERY_EXTRAS[key] || [];
   const urls = [cardImgSrc(mapped.img), ...extras.map((id) => cardImgSrc(id))];
   return [...new Set(urls.filter(Boolean))];
+}
+
+/** Titres anglais de la bannière : découpés mot à mot, Google les traduirait n'importe comment. */
+const HERO_NAMES_EN = {
+  chawarma: 'Smoked fish shawarma',
+  'poisson-pane': 'Breaded fish',
+  'filet-de-poisson-poele': 'Pan-fried fish fillet',
+  'brochettes-de-poisson': 'Fish skewers',
+  'monyo-de-machoiron-fume': 'Smoked catfish monyo',
+  'monyo-de-tilapia-frit': 'Fried tilapia monyo',
+  'monyo-de-machoiron-frit': 'Fried catfish monyo',
+  'tilapia-braise': 'Grilled tilapia',
+  'machoiron-braise': 'Grilled catfish',
+  omelette: 'Omelette',
+  'rillettes-de-poisson': 'Fish rillettes',
+  'salade-king-fish': 'King Fish salad',
+  'chips-de-poisson-spicy': 'Spicy fish crisps',
+  'chips-de-poisson-nature': 'Plain fish crisps',
+  'machoiron-frais': 'Fresh catfish',
+  'tilapia-frais': 'Fresh tilapia',
+};
+
+export function heroName(name, language) {
+  if (language !== 'en') return name;
+  const key = String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-');
+  const hit = Object.keys(HERO_NAMES_EN).find((k) => key.startsWith(k));
+  return hit ? HERO_NAMES_EN[hit] : name;
 }

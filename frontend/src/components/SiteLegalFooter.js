@@ -23,6 +23,7 @@ const HIDDEN_PREFIXES = [
   '/recrutement',
   /** Pages qui affichent déjà leurs propres liens légaux dans leur pied de page. */
   '/repas',
+  '/home',
   '/shop',
 ];
 
